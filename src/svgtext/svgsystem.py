@@ -1,82 +1,23 @@
-import os
-import base64
+
+
 from typing import Optional, Tuple, TypeAlias, Union
-from math import log,sqrt
+
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
-from PIL import Image, ImageDraw, ImageFont
+
 from svgtext import textlayout, htmltext
-from fontTools import ttLib
+from svgtext.core import SVGFont, SVGElement, kwarg_filter
+from svgtext.transforms import SVGTransformMatrix
+from svgtext.shapes.primitives import SVGCircle, SVGCircleWithSpokes
+from svgtext.shapes.primitives import SVGRectangle, SVGRectangleWithSpokes
+from svgtext.shapes.primitives import SVGLine
 from pandas import DataFrame
 from itertools import starmap
-from importlib.resources import files
-from math import sin, cos, pi
-
-def encode_data_to_base64_uri(font_file_loc):
-    with open(font_file_loc, "rb") as font_file:
-        file_bytes=font_file.read()
-    font_data_b64=base64.b64encode(file_bytes).decode("ascii")
-    return f"data:application/x-font-ttf;base64,{font_data_b64}"
-
 
 
 Dimensions: TypeAlias = tuple[int, int]
 Margins: TypeAlias = tuple[int, int, int, int]
 
-def kwarg_filter(kwargs, keys):
-    subs = {"style_class" : "class", 
-            "fill" : "fill", 
-            "stroke" : "stroke", 
-            "stroke_width" : "stroke-width"}
-    return {subs.get(k,k):v for k,v in kwargs.items() if k in keys}
-
-class SVGFontRegistry:
-
-    def __init__(self, fonts : list[str] | None = None):
-        if fonts is None:
-            fonts=[str(f) for f in files("svgtext.fonts").iterdir() if f.is_file and str(f).lower().endswith(".ttf")]
-        self.fonts=fonts
-        self.registry={}
-        for f_path in fonts:
-            if os.path.isfile(f_path) and f_path.endswith(".ttf"):
-                font = ttLib.TTFont(f_path)
-                self.registry[str(font['name'].names[4])]=SVGFont(f_path, str(font['name'].names[4]))
-
-    def css_style(self, include_fonts : list[str]=None)->str:
-        # Emit style-formatted css code that encodes the fonts for wider use
-        font_style=[]
-        font_class_defs=[]
-        if include_fonts is None:
-            include_fonts=[]
-        for font_name, style, font_class_def in [(n,f.css_font_style_string(), f.css_class_string()) 
-                                                 for n,f in self.registry.items() if n in include_fonts]:
-            font_style.append(style)
-            font_class_defs.append(font_class_def)
-        
-        return "\n".join(font_style) + "\n".join(font_class_defs)
-
-
-class SVGFont:
-    font_file_loc : str
-    font_family_name : str
-
-    def __init__(self, font_file_loc, font_family_name):
-        self.font_file_loc=font_file_loc
-        self.font_family_name=font_family_name
-        self.font_class_name=f"font_{self.font_family_name.lower().replace(" ", "_")}"
-
-    def css_font_style_string(self)->str:
-
-        return f"""@font-face {{
-                font-family:'{self.font_family_name}';
-                src:url({encode_data_to_base64_uri(self.font_file_loc)}) format('truetype');
-                }}
-        """
-    def css_class_string(self)->str:
-        return f""".{self.font_class_name}{{font-family:'{self.font_family_name}';}}\n"""
-
-    def getImageFont(self, fontsize)->ImageFont:
-        return ImageFont.truetype(self.font_file_loc, fontsize)
 
 class SVGPanelStyle:
     title_bar_fill : str
@@ -97,121 +38,21 @@ class SVGPanelStyle:
         self.stroke_width = stroke_width 
         self.opacity = opacity 
 
-class SVGElement:
-    element:str
-    attributes: dict
-    content : str
-    bounds : tuple[float, float, float, float]
+class SVGGroupComposite(SVGElement):
+    def __init__(self, contents: list[SVGElement], 
+                 padding: float = 0.0, **kwargs):
+        self.element = "g"
 
-    def __init__(self, 
-                 element : str, 
-                 attributes: dict,
-                 content: str|None="%%placeholder%%"):
-        self.element=element
-        self.attributes = attributes
-        self.content = "%%placeholder%%"        
+        if contents:
+            x0s, y0s, x1s, y1s = zip(*(c.bounds for c in contents))
+            x0, y0, x1, y1 = min(x0s), min(y0s), max(x1s), max(y1s)
+        else:
+            x0 = y0 = x1 = y1 = 0.0
 
-
-    @property
-    def width(self):
-        return self.bounds[2]-self.bounds[0]
-
-    @property
-    def height(self):
-        return self.bounds[3]-self.bounds[1]
-
-
-    def __str__(self):
-        attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
-        return f"<{self.element} {attr_string}>{self.content}</{self.element}>"
-
-class SVGTransformMatrix(SVGElement):
-    def __init__(self, 
-                 scale_x : float, 
-                 skew_x : float, 
-                 skew_y : float, 
-                 scale_y : float, 
-                 translate_x : float, 
-                 translate_y : float):
-
-
-        self.scale_x=scale_x 
-        self.skew_x=skew_x 
-        self.skew_y=skew_y 
-        self.scale_y=scale_y 
-        self.translate_x=translate_x 
-        self.translate_y=translate_y 
-        self.element="g"
-        self.attributes={"transform" : f"matrix({scale_x},{skew_x},{skew_y},{scale_y},{translate_x},{translate_y})"}
-        self.content = "%%placeholder%%"
-
-    def _apply(self, x, y):
-        x1 = (self.scale_x * x) + (self.skew_y * y) + self.translate_x
-        y1 = (self.skew_x * x) + (self.scale_y * y) + self.translate_y
-        return x1, y1
-
-    @classmethod
-    def to_location(cls, 
-                    location : tuple[float, float]):
-        x,y=location
-        return SVGTransformMatrix(1, 0, 0, 1, x, y)
-    
-    @classmethod
-    def from_bounds(cls, 
-                    source_bounds, 
-                    target_bounds):
-        tlx_s,tly_s,brx_s,bry_s=source_bounds
-        tlx_t,tly_t,brx_t,bry_t=target_bounds
-
-        width_s = brx_s - tlx_s
-        width_t = brx_t - tlx_t
-        height_s = bry_s - tly_s
-        height_t = bry_t - tly_t
-
-        scale_x = width_t / width_s
-        scale_y = height_t / height_s
-
-        translate_x=tlx_t-(scale_x * tlx_s)
-        translate_y=tly_t-(scale_y * tly_s)
-        return SVGTransformMatrix(scale_x=scale_x,
-                            skew_x=0, 
-                            skew_y=0, 
-                            scale_y=scale_y, 
-                            translate_x=translate_x,
-                            translate_y=translate_y)
-    
-
-
-
-class SVGViewBox(SVGElement):
-    def __init__(self,
-                 window_x : int, 
-                 window_y : int, 
-                 window_w : int, 
-                 window_h : int, 
-                 width : int, 
-                 height : int):
-        self.element='svg'
-        self.attributes = {
-            "xmlns":"http://www.w3.org/2000/svg",
-            "viewBox" : f"{window_x} {window_y} {window_w} {window_h}",
-            "width" : width, 
-            "height" : height,
-        }
-        self.content = "%%placeholder%%"
-
-
-
-class SVGStyle(SVGElement):
-    def __init__(self, 
-                 style_blocks : list[str],
-                 ):
-        self.element='style'
-        self.attributes={
-            "type" : "text/css"
-        }
-        self.content = "\n".join(style_blocks)
-
+        self.bounds = (float(x0 - padding), float(y0 - padding),
+                       float(x1 + padding), float(y1 + padding))
+        self.content = "".join(str(c) for c in contents)
+        self.attributes = kwarg_filter(kwargs, {"style_class"})
 
 
 class SVGVerticalComposite(SVGElement):
@@ -223,25 +64,26 @@ class SVGVerticalComposite(SVGElement):
         self.element='g'
         aligned_components=[]
         y_val=0
-        bounds = [0.0,0.0,0.0,0.0]
+        bounds = (0.0,0.0,0.0,0.0)
 
         for component_i in range(0, len(contents)):
-            transform=SVGTransformMatrix.to_location((0,y_val))
-            aligned_components.append(
-                str(transform).replace("%%placeholder%%",str(contents[component_i])))
+            transform=SVGTransformMatrix.move_to_location(contents[component_i], (0,y_val))
+            #aligned_components.append(
+            #    str(transform).replace("%%placeholder%%",str(contents[component_i])))
+            aligned_components.append(transform)
             y_val=y_val + contents[component_i].height + padding
             tlx,tly,brx,bry=contents[component_i].bounds
-            bounds = [min(bounds[0], tlx),
+            bounds = (min(bounds[0], tlx),
                       min(bounds[1], tly),
-                      max(bounds[2], contents[component_i].width + padding),
-                      max(bounds[3], y_val)]
+                      max(bounds[2], tlx+brx),
+                      max(bounds[3], y_val))
 
-        self.content="".join(aligned_components)
-        self.bounds=tuple(bounds)
+        self.content="".join([str(s) for s in aligned_components])
+        self.bounds=bounds
         self.attributes={**{
                     "x" : 0, 
                     "y" : 0     }, **kwarg_filter(kwargs, {"style_class"})}
-        
+
 class SVGHorizontalComposite(SVGElement):
     def __init__(self, 
                  contents: list[SVGElement],
@@ -251,21 +93,22 @@ class SVGHorizontalComposite(SVGElement):
         self.element='g'
         aligned_components=[]
         x_val=0.0
-        bounds = [0,0,0,0]
+        bounds = (0,0,0,0)
 
         for component_i in range(0, len(contents)):
-            transform=SVGTransformMatrix.to_location((x_val,0))
-            aligned_components.append(
-                str(transform).replace("%%placeholder%%",str(contents[component_i])))
+            transform=SVGTransformMatrix.move_to_location(contents[component_i],(x_val,0))
+            #aligned_components.append(
+            #    str(transform).replace("%%placeholder%%",str(contents[component_i])))
+            aligned_components.append(transform)
             x_val=x_val + contents[component_i].width + padding
             tlx,tly,brx,bry=contents[component_i].bounds
-            bounds = [min(bounds[0], tlx),
-                      min(bounds[1], tly),
-                      max(bounds[2], x_val),
-                      max(bounds[3], contents[component_i].height + padding)]
+            bounds = (float(min(bounds[0], tlx - padding)),
+                      float(min(bounds[1], tly - padding)),
+                      float(max(bounds[2], x_val)),
+                      float(max(bounds[3], tly+bry + padding)))
 
-        self.content="".join(aligned_components)
-        self.bounds=tuple([float(b) for b in bounds])
+        self.content="".join([str(s) for s in aligned_components])
+        self.bounds=bounds
         self.attributes={**{
                     "x" : 0, 
                     "y" : 0     }, **kwarg_filter(kwargs, {"style_class"})}
@@ -426,17 +269,18 @@ class SVGDataGridLayout(SVGElement):
                 natural_width = (cell_bounds[2]-cell_bounds[0])/self.bounds[2]
                 natural_height=(cell_bounds[3]-cell_bounds[1])/self.bounds[3]
                 
-                cell_transform_group = SVGTransformMatrix.from_bounds(                        
-                    cell_bounds, 
+                cell_transform_group = SVGTransformMatrix.resize_to_bounds(                        
+                    content,
                     (col_loc*full_width,
                      row_loc*full_height,
                      (col_loc+natural_width)*full_width,
-                     (row_loc+natural_height)*full_height))
+                     (row_loc+natural_height)*full_height)
+                     )
                 transformed_bounds=[v for q in (starmap(cell_transform_group._apply, 
                                                         [(x,y) for x,y in zip(cell_bounds[::2], cell_bounds[1::2])])) 
                                                         for v in q]
 
-                rows[r][c]=(content, cell_bounds, cell_transform_group, transformed_bounds)
+                rows[r][c]=(str(content), cell_bounds, cell_transform_group, transformed_bounds)
 
                 col_loc=col_loc+cell_width+column_padding
 
@@ -454,150 +298,10 @@ class SVGDataGridLayout(SVGElement):
         self.cells=[cel for row in rows for cel in row]
         grid_c=[]
         for cell,bounds,transform,transformed_bounds in self.cells:
-            grid_c.append(str(transform).replace("%%placeholder%%", str(cell)))
+            #grid_c.append(str(transform).replace("%%placeholder%%", str(cell)))
+            grid_c.append(str(transform))
         self.content = "\n".join([gc for gc in grid_c])
 
-
-class SVGLine(SVGElement):
-    def __init__(self, 
-                 x1 : int, 
-                 y1 : int, 
-                 x2 : int, 
-                 y2 : int, 
-                 **kwargs):
-        self.element="line"
-        
-        self.attributes={**{
-            "x1":x1, 
-            "y1":y1,
-            "x2":x2, 
-            "y2":y2}, **kwarg_filter(kwargs, {"style_class", "stroke", "stroke_width"})}
-        self.bounds=[min(x1,x2),min(y1,y2),max(x1,x2),max(y1,y2)]
-        self.content=""
-
-class SVGCircle(SVGElement):
-    def __init__(self, 
-                 r : int, 
-                 cx : int, 
-                 cy : int,
-                 **kwargs):
-        self.element="circle"
-        self.bounds=[cx, cy, cx+(2*r), cy+(2*r)] # Convert to bb location
-        self.attributes={**{
-            "r":r, 
-            "cx":cx+r,
-            "cy":cy+r}, **kwarg_filter(kwargs, {"style_class", "fill", "stroke", "stroke_width"})}
-
-        self.content=""
-
-class SVGCircleWithSpokes(SVGElement):
-    def __init__(self, 
-                    r : int, 
-                    cx : int, 
-                    cy : int,
-                    spokes : int,
-                    spoke_radius : int=None, 
-                    rot_degrees : int=None,
-                    **kwargs):
-        self.element="g"
-        if spoke_radius is None:
-            spoke_radius=r
-        spoke_radius = min(r,spoke_radius)
-        if rot_degrees is None:
-            rot_degrees=0
-                    
-        circle = SVGCircle(r, cx, cy, **kwargs)
-        bounds=circle.bounds
-        spoke_lines = []
-        for spoke in range(0, spokes):
-            θ=(2*pi*spoke/spokes)-(pi/2)+(rot_degrees/180*pi)
-            spoke_svg=SVGLine(  cx+r, 
-                                cy+r, 
-                                (cx+r) + (spoke_radius * cos(θ)),
-                                (cy+r) + (spoke_radius * sin(θ)), 
-                                **kwargs)
-            spoke_lines.append(spoke_svg)
-            tlx,tly,brx,bry=spoke_svg.bounds
-            bounds = [min(bounds[0], tlx),
-                        min(bounds[1], tly),
-                        max(bounds[2], brx),
-                        max(bounds[3], bry)]
-        self.attributes={}
-
-        self.bounds=bounds
-        self.content=str(circle)+"".join([str(s) for s in spoke_lines])
-
-
-class SVGRectangle(SVGElement):
-    def __init__(self, 
-                 x : int, 
-                 y : int, 
-                 width : int, 
-                 height : int, 
-                 rx : float, 
-                 ry : float,
-                 **kwargs):
-        self.element="rect"
-        self.bounds=[x,y,x+width,y+height]
-        self.attributes={**{
-            "x":x, 
-            "y":y,
-            "width":width, 
-            "height":height, 
-            "rx":rx, 
-            "ry":ry
-        }, **kwarg_filter(kwargs, {"style_class", "fill", "stroke", "stroke_width"})}
-
-        self.content=""
-
-
-class SVGRectangleWithSpokes(SVGElement):
-    def __init__(self, 
-                    x : int, 
-                    y : int, 
-                    width : int, 
-                    height : int, 
-                    spokes : int,
-                    spoke_radius : int,
-                    rot_degrees : int=None,
-                    **kwargs):
-        self.element="g"
-
-        if spoke_radius is None:
-            spoke_radius=sqrt(width/2)**2 + (height/2)**2
-        
-
-        if rot_degrees is None:
-            rot_degrees=0
-                    
-        rectangle = SVGRectangle(x,y,width,height, 0,0,**kwargs)
-        bounds=rectangle.bounds
-        spoke_lines = []
-        cx = x + (width/2)
-        cy = y + (height/2)
-        for spoke in range(0, spokes):
-            t=min(spoke_radius,sqrt(width/2)**2 + (height/2)**2)
-            θ=((2*pi*spoke/spokes)-(pi/2))+(rot_degrees/180*pi)
-
-            if cos (θ) > 0: t = min(t, (width/2) / cos (θ))
-            if cos (θ) < 0: t = min(t, (-width/2) / cos (θ))
-            if sin (θ) > 0: t = min(t, (height/2) / sin (θ))
-            if sin (θ) < 0: t = min(t, (-height/2) / sin (θ))
-            spoke_svg=SVGLine(cx, 
-                              cy, 
-                              cx + (t * cos(θ)),
-                              cy + (t * sin(θ)), 
-                            **kwargs)
-            spoke_lines.append(spoke_svg)
-            tlx,tly,brx,bry=spoke_svg.bounds
-            bounds = [min(bounds[0], tlx),
-                        min(bounds[1], tly),
-                        max(bounds[2], brx),
-                        max(bounds[3], bry)]
-        self.attributes={}
-
-        self.bounds=bounds
-        self.content=str(rectangle)+"".join([str(s) for s in spoke_lines])
 
 
 class SVGTitledPanelFromContent(SVGElement):
@@ -639,10 +343,13 @@ class SVGTitledPanelFromContent(SVGElement):
         self.bounds=(0,0,min_width, min_height)
         self.element="g"
 
-        content_element_transform = SVGTransformMatrix.to_location((content_margins[0], title_text_element.height + content_margins[1]+ sum([title_margins[1], title_margins[3]])))
-        title_element_transform = SVGTransformMatrix.to_location((title_margins[0], title_margins[1]))
+        content_element_transform = SVGTransformMatrix.move_to_location(content_element,
+                                                                        (content_margins[0], 
+                                                                         title_text_element.height + content_margins[1]+ sum([title_margins[1], title_margins[3]])))
+        title_element_transform = SVGTransformMatrix.move_to_location(title_text_element,(title_margins[0], title_margins[1]))
 
-        self.content=str(panel_element) + str(title_element_transform).replace("%%placeholder%%",str(title_text_element)) + str(content_element_transform).replace("%%placeholder%%", str(content_element))
+#        self.content=str(panel_element) + str(title_element_transform).replace("%%placeholder%%",str(title_text_element)) + str(content_element_transform).replace("%%placeholder%%", str(content_element))
+        self.content=str(panel_element) + str(title_element_transform) + str(content_element_transform)
         
         self.attributes={**{
             "id" : identifier

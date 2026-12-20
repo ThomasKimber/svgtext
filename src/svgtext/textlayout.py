@@ -1,9 +1,12 @@
 from typing import Optional, Tuple
 from math import log
 from PIL import Image, ImageDraw, ImageFont
+from PIL.ImageFont import FreeTypeFont
 from dataclasses import dataclass
 from abc import ABC, abstractmethod
 
+Point = tuple[float, float]
+Bounds = tuple[float, float, float, float] 
 
 def word_wrap(text_block : str, 
                         max_target_length : int, 
@@ -48,10 +51,10 @@ class DrawComponent(ABC):
 
 class TextMultiSpan(DrawComponent):
     def __init__(self, 
-                pos : tuple[int, int],
+                pos : Point,
                 span_markup : list[list[tuple[str,dict[dict]]]],
-                linespace : int,
-                font : ImageFont):
+                linespace : float,
+                font : FreeTypeFont):
         self.pos=pos
         self.font=font
         sample_t = TextSpan(pos, "Hg", font)
@@ -96,10 +99,10 @@ class TextMultiLine(DrawComponent):
     models the result."""
 
     def __init__(self, 
-                 pos : tuple[int, int],
+                 pos : Point,
                  text : str,
-                 linespace : int,
-                 font : ImageFont):
+                 linespace : float,
+                 font : FreeTypeFont):
         self.pos=pos
         self.text=text
         self.font=font
@@ -133,9 +136,9 @@ class TextMultiLine(DrawComponent):
 class TextSpan(DrawComponent):
     
     def __init__(self, 
-                 pos : tuple[int, int],
+                 pos : Point,
                  text : str,
-                 font : ImageFont, 
+                 font : FreeTypeFont, 
                  style_dict : dict[str,dict] | None = None) :
         self.pos=pos
         self.text=text
@@ -154,7 +157,7 @@ class TextSpan(DrawComponent):
         self.height=bottom-top
         self.aspect_ratio=self.width/self.height
 
-
+        
         if style_dict is not None:
             if "bold" in style_dict.keys():
                 self.is_bold=True
@@ -166,6 +169,8 @@ class TextSpan(DrawComponent):
                 self.is_super=True
             if "sub" in style_dict.keys():
                 self.is_sub=True
+        else: 
+            style_dict={}
         self.style_dict=style_dict
 
     def _bounds(self):
@@ -204,7 +209,7 @@ class TextSpan(DrawComponent):
         link_wrapper_open=""
         link_wrapper_close=""
         if self.is_link:
-            link_d = self.style_dict.get("link")
+            link_d = self.style_dict.get("link",{})
             title=link_d.get("title")
             target=link_d.get("target")
             link_title = f"title=\"{title}\""
@@ -230,7 +235,7 @@ class LayoutFrame(DrawComponent):
                  padding : int, 
                  x_gridsize : int, 
                  y_gridsize : int, 
-                 font : ImageFont, 
+                 font : FreeTypeFont, 
                  text_color : tuple[int, int, int],
                  axis_color  : tuple[int, int, int] ):
 
