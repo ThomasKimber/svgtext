@@ -59,7 +59,8 @@ class SVGTransformMatrix(SVGElement):
         return cls(1.0, 0.0, 0.0, 1.0, x - bx0, y - by0, content)
     
     @classmethod
-    def resize_to_bounds(cls, content: SVGElement, target_bounds: Bounds,
+    def resize_to_bounds(cls, content: SVGElement, 
+                         target_bounds: Bounds,
                          preserve_aspect: bool = False) -> Self:
         sx0, sy0, sx1, sy1 = _normalised(content.bounds)
         tx0, ty0, tx1, ty1 = _normalised(target_bounds)

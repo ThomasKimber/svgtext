@@ -57,7 +57,7 @@ class SVGGroupComposite(SVGElement):
 
     def __str__(self):
         attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
-        str_content = "".join([str(s.content) for s in self.content])
+        str_content = "".join([str(s) for s in self.content])
         return f"<{self.element} {attr_string}>{str_content}</{self.element}>"
 
 
@@ -92,7 +92,7 @@ class SVGVerticalComposite(SVGElement):
 
     def __str__(self):
         attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
-        str_content = "".join([str(s.content) for s in self.content])
+        str_content = "".join([str(s) for s in self.content])
         return f"<{self.element} {attr_string}>{str_content}</{self.element}>"
 
 
@@ -127,7 +127,7 @@ class SVGHorizontalComposite(SVGElement):
 
     def __str__(self):
         attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
-        str_content = "".join([str(s.content) for s in self.content])
+        str_content = "".join([str(s) for s in self.content])
         return f"<{self.element} {attr_string}>{str_content}</{self.element}>"
 
 
