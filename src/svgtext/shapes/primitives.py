@@ -31,7 +31,10 @@ class SVGCircle(SVGElement):
             "cx":cx+r,
             "cy":cy+r}, **kwarg_filter(kwargs, {"style_class", "fill", "stroke", "stroke_width", "fill_opacity"})}
 
-        self.content=""
+        if kwargs.get("title") is None:
+            self.content=""
+        else:
+            self.content=f"<title>{kwargs.get("title")}</title>"
 
 class SVGCircleWithSpokes(SVGElement):
     def __init__(self, 
@@ -69,6 +72,8 @@ class SVGCircleWithSpokes(SVGElement):
 
         self.bounds=bounds
         self.content=str(circle)+"".join([str(s) for s in spoke_lines])
+        if kwargs.get("title") is not None:
+            self.content=self.content + f"<title>{kwargs.get("title")}</title>"
 
 
 class SVGRectangle(SVGElement):
@@ -91,7 +96,10 @@ class SVGRectangle(SVGElement):
             "ry":ry
         }, **kwarg_filter(kwargs, {"style_class", "fill", "stroke", "stroke_width", "fill_opacity"})}
 
-        self.content=""
+        if kwargs.get("title") is None:
+            self.content=""
+        else:
+            self.content=f"<title>{kwargs.get("title")}</title>"
 
 
 class SVGRectangleWithSpokes(SVGElement):
@@ -141,3 +149,5 @@ class SVGRectangleWithSpokes(SVGElement):
 
         self.bounds=bounds
         self.content=str(rectangle)+"".join([str(s) for s in spoke_lines])
+        if kwargs.get("title") is not None:
+            self.content=self.content + f"<title>{kwargs.get("title")}</title>"

@@ -39,20 +39,26 @@ class SVGPanelStyle:
         self.opacity = opacity 
 
 class SVGGroupComposite(SVGElement):
-    def __init__(self, contents: list[SVGElement], 
+    def __init__(self, 
+                 content: list[SVGElement], 
                  padding: float = 0.0, **kwargs):
         self.element = "g"
 
-        if contents:
-            x0s, y0s, x1s, y1s = zip(*(c.bounds for c in contents))
+        if content:
+            x0s, y0s, x1s, y1s = zip(*(c.bounds for c in content))
             x0, y0, x1, y1 = min(x0s), min(y0s), max(x1s), max(y1s)
         else:
             x0 = y0 = x1 = y1 = 0.0
 
         self.bounds = (float(x0 - padding), float(y0 - padding),
                        float(x1 + padding), float(y1 + padding))
-        self.content = "".join(str(c) for c in contents)
+        self.content = content
         self.attributes = kwarg_filter(kwargs, {"style_class"})
+
+    def __str__(self):
+        attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
+        str_content = "".join([str(s.content) for s in self.content])
+        return f"<{self.element} {attr_string}>{str_content}</{self.element}>"
 
 
 class SVGVerticalComposite(SVGElement):
@@ -78,11 +84,17 @@ class SVGVerticalComposite(SVGElement):
                       max(bounds[2], tlx+brx),
                       max(bounds[3], y_val))
 
-        self.content="".join([str(s) for s in aligned_components])
+        self.content=aligned_components
         self.bounds=bounds
         self.attributes={**{
                     "x" : 0, 
                     "y" : 0     }, **kwarg_filter(kwargs, {"style_class"})}
+
+    def __str__(self):
+        attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
+        str_content = "".join([str(s.content) for s in self.content])
+        return f"<{self.element} {attr_string}>{str_content}</{self.element}>"
+
 
 class SVGHorizontalComposite(SVGElement):
     def __init__(self, 
@@ -107,11 +119,17 @@ class SVGHorizontalComposite(SVGElement):
                       float(max(bounds[2], x_val)),
                       float(max(bounds[3], tly+bry + padding)))
 
-        self.content="".join([str(s) for s in aligned_components])
+        self.content= aligned_components
         self.bounds=bounds
         self.attributes={**{
                     "x" : 0, 
                     "y" : 0     }, **kwarg_filter(kwargs, {"style_class"})}
+
+    def __str__(self):
+        attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
+        str_content = "".join([str(s.content) for s in self.content])
+        return f"<{self.element} {attr_string}>{str_content}</{self.element}>"
+
 
 class SVGMultiLineText(SVGElement):
     def __init__(self, 

@@ -1,4 +1,4 @@
-
+from svgtext.core import SVGElement, kwarg_filter, bounds_from_points
 from math import pi, sin, cos, atan, atan2, inf
 
 TAU = 2 * pi
@@ -33,8 +33,7 @@ def point_offset(point, mag, rad):
 def flower(pos, 
            radius, 
            petals, 
-           phase=1.0, 
-           class_spec="stroke_blue fill_lightblue fill_alpha_25pc"):
+           phase=1.0):
     centre = pos
     cx, cy = centre
     cr = radius
@@ -42,16 +41,26 @@ def flower(pos,
     n = petals
     even = (n%2 == 0)
 
+    old = True
+
     if even:
-        n = int(n*2)
-        skip = 1
+        if old:
+            n = int(n*2)
+            skip = 1
+            step = (TAU / n) * skip
+        else:
+            n = n
+            skip = 1
+            step = (TAU / n) * skip
+
     else:
         skip = int(n/2)
+        step = (TAU / n) * skip
     
-    step = (TAU / n) * skip
+    
     
     paths = []
-
+    pts = []
     mod_d = { 3  : 2.31, 
               5  : 2.165, 
               7  : 2.13, 
@@ -68,34 +77,56 @@ def flower(pos,
               299 : 2.095, 
               399 : 2.095
             }
+    
     if even:
-        (x0,y0) = point_offset(centre, cr*0.5, 0)
+        if old:
+            (x0,y0) = point_offset(centre, cr*0.5, 0)
+        else:
+            (x0,y0) = point_offset(centre, cr, 0)
     else:
         (x0,y0) = point_offset(centre, cr, 0)
     start = "M {x},{y} ".format(x=x0, y=y0)
+    pts.append((x0,y0))
+    
     for i in range (0,n):
-        if even:
-            (x1,y1) = point_offset(centre, cr*0.5, i * step)
-        else:
-            (x1,y1) = point_offset(centre, cr, i * step)
-        
         
         if even:
-            (x2,y2) = point_offset(centre, cr*0.5, (i+1) * ( step))
-            if i%2 == 0:
-                mod_adj = 1.175
+            # old
+            if old:
+                (x1,y1) = point_offset(centre, cr*0.5, i * step)
+                (x2,y2) = point_offset(centre, cr*0.5, (i+1) * ( step))
+                if i%2 == 0:
+                    mod_adj = -1 * phase
+                else:
+                    mod_adj = 1 * phase
+
+                tang1 = angular_bearing((cx,cy), (x1,y1))
+                tang2 = angular_bearing((cx,cy), (x2,y2))
+
+                mod_dist = cr /2
+                cp1x, cp1y = point_offset((x1,y1),mod_dist*mod_adj,tang1)
+                cp2x, cp2y = point_offset((x2,y2),mod_dist*mod_adj,tang2)
             else:
-                mod_adj = -0.16
+                if i != n-1:
+                    (x1,y1) = point_offset(centre, cr, i * step)
+                    (x2,y2) = point_offset(centre, cr, (i+1)* step)
+                    tang1 = atan(gradient_of_tangent_at_point_on_circle((cx,cy), (x1,y1)))
+                    tang2 = atan(gradient_of_tangent_at_point_on_circle((cx,cy), (x2,y2)))
+                    if i%2 == 0 :
+                        tang1 = tang1 + pi
+                        tang2 = tang2 + pi
 
-            tang1 = angular_bearing((cx,cy), (x1,y1))
-            tang2 = angular_bearing((cx,cy), (x2,y2))
+                    if i==(n-1):
+                        tang2 = tang2 + pi
+                
+                    mod_dist = ((cr*(mod_d.get(n,2.095)))/n) * (phase)
+                    cp1x, cp1y = point_offset((x1,y1),mod_dist,tang1)
+                    cp2x, cp2y = point_offset((x2,y2),mod_dist,tang2)
 
-            mod_dist = cr 
-            cp1x, cp1y = point_offset((cx,cy),mod_dist*mod_adj,tang1)
-            cp2x, cp2y = point_offset((cx,cy),mod_dist*mod_adj,tang2)
 
             
         else:
+            (x1,y1) = point_offset(centre, cr, i * step)
             (x2,y2) = point_offset(centre, cr, (i+1) * (step))
             tang1 = atan(gradient_of_tangent_at_point_on_circle((cx,cy), (x1,y1)))
             tang2 = atan(gradient_of_tangent_at_point_on_circle((cx,cy), (x2,y2)))
@@ -112,6 +143,10 @@ def flower(pos,
             cp2x, cp2y = point_offset((x2,y2),mod_dist,tang2)
 
 
+        pts.append((x2,y2))
+        pts.append((cp1x,cp1y))
+        pts.append((cp2x,cp2y))
+
         cubic_d = {
             "cp1x" : cp1x,
             "cp1y" : cp1y,
@@ -123,7 +158,28 @@ def flower(pos,
         
         paths.append(CUBIC_PATH_TEMPLATE.format(**cubic_d) )
    
-    paths_lines = f"d=\"{start}{" ".join([s for s in paths])} \""
+    paths_lines = f"{start}{" ".join([s for s in paths])} Z"
     
-    svg = paths_lines
-    return svg
+    return paths_lines, pts
+
+
+class SVGFlower(SVGElement):
+    def __init__(self, 
+                 x : float, 
+                 y : float, 
+                 radius : float, 
+                 petals : float,
+                 phase : float,
+                 **kwargs):
+        self.element="path"
+        path, pts = flower((x,y), radius, petals, phase)
+        self.bounds = bounds_from_points(pts)
+
+        self.attributes={**{
+            "d":path
+        }, **kwarg_filter(kwargs, {"style_class", "stroke", "stroke_width", "fill", "fill_opacity"})}
+        if kwargs.get("title") is None:
+            self.content=""
+        else:
+            self.content=f"<title>{kwargs.get("title")}</title>"
+        

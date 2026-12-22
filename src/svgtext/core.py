@@ -5,14 +5,28 @@ from fontTools import ttLib
 import base64
 from PIL import ImageFont
 from PIL.ImageFont import FreeTypeFont
+from math import inf
 
+def bounds_from_points(pts):
+    min_x = inf
+    min_y= inf 
+    max_x= -inf 
+    max_y= -inf
+    
+    for x,y in pts:
+        min_x = min(min_x, x)
+        min_y = min(min_y, y)
+        max_x = max(max_x, x)
+        max_y = max(max_y, y)
+    return min_x, min_y, max_x, max_y
 
 def kwarg_filter(kwargs, keys):
     subs = {"style_class" : "class", 
             "fill" : "fill", 
             "stroke" : "stroke", 
             "stroke_width" : "stroke-width",
-            "fill_opacity" : "fill-opacity"}
+            "fill_opacity" : "fill-opacity",
+            "title" : "title"}
     return {subs.get(k,k):v for k,v in kwargs.items() if k in keys}
 
 def encode_data_to_base64_uri(font_file_loc):
@@ -24,22 +38,16 @@ def encode_data_to_base64_uri(font_file_loc):
 class SVGElement:
     element:str
     attributes: dict
-    content : str
+    content : Self
     bounds : tuple[float, float, float, float]
 
     def __init__(self, 
                  element : str, 
                  attributes: dict,
-                 content: list[Self]|str|None="%%placeholder%%"):
+                 content: Self):
         self.element=element
         self.attributes = attributes
-        if content is None:
-            self.content = "%%placeholder%%"        
-        elif isinstance(content, list):
-            str_contents=[]
-            for svg_thing in content:
-                str_contents.append( str(svg_thing))
-            self.content = " ".join(str_contents)
+        self.content = content
 
     @property
     def width(self):
@@ -52,7 +60,7 @@ class SVGElement:
 
     def __str__(self):
         attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
-        return f"<{self.element} {attr_string}>{self.content}</{self.element}>"
+        return f"<{self.element} {attr_string}>{str(self.content)}</{self.element}>"
 
 
 class SVGViewBox(SVGElement):
@@ -62,7 +70,9 @@ class SVGViewBox(SVGElement):
                  window_w : int, 
                  window_h : int, 
                  width : int, 
-                 height : int):
+                 height : int,
+                 content : SVGElement,
+                 defs : SVGElement | None = None):
         self.element='svg'
         self.attributes = {
             "xmlns":"http://www.w3.org/2000/svg",
@@ -70,8 +80,19 @@ class SVGViewBox(SVGElement):
             "width" : width, 
             "height" : height,
         }
-        self.content = "%%placeholder%%"
+        self.content = content
+        if defs is not None:
+            self.defs = defs
+        else:
+            self.defs = None
 
+    def __str__(self):
+        attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
+        if self.defs is not None:
+            defs_string = str(self.defs)
+        else:
+            defs_string = ""
+        return f"{defs_string}<{self.element} {attr_string}>{str(self.content)}</{self.element}>"
 
 
 class SVGStyle(SVGElement):
