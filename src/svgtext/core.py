@@ -92,7 +92,7 @@ class SVGViewBox(SVGElement):
             defs_string = str(self.defs)
         else:
             defs_string = ""
-        return f"{defs_string}<{self.element} {attr_string}>{str(self.content)}</{self.element}>"
+        return f"<{self.element} {attr_string}>{defs_string}{str(self.content)}</{self.element}>"
 
 
 class SVGStyle(SVGElement):
