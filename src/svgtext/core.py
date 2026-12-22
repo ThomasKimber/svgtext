@@ -63,6 +63,17 @@ class SVGElement:
         return f"<{self.element} {attr_string}>{str(self.content)}</{self.element}>"
 
 
+class SVGStyle(SVGElement):
+    def __init__(self, 
+                 style_blocks : list[str],
+                 ):
+        self.element='style'
+        self.attributes={
+            "type" : "text/css"
+        }
+        self.content = "\n".join(style_blocks)
+
+
 class SVGViewBox(SVGElement):
     def __init__(self,
                  window_x : int, 
@@ -72,6 +83,7 @@ class SVGViewBox(SVGElement):
                  width : int, 
                  height : int,
                  content : SVGElement,
+                 style : SVGStyle | None = None,
                  defs : SVGElement | None = None):
         self.element='svg'
         self.attributes = {
@@ -85,6 +97,10 @@ class SVGViewBox(SVGElement):
             self.defs = defs
         else:
             self.defs = None
+        if style is not None:
+            self.style = style
+        else:
+            self.style = None
 
     def __str__(self):
         attr_string = " ".join([f"{k}=\"{v}\"" for k,v in self.attributes.items()])
@@ -92,19 +108,11 @@ class SVGViewBox(SVGElement):
             defs_string = str(self.defs)
         else:
             defs_string = ""
-        return f"<{self.element} {attr_string}>{defs_string}{str(self.content)}</{self.element}>"
-
-
-class SVGStyle(SVGElement):
-    def __init__(self, 
-                 style_blocks : list[str],
-                 ):
-        self.element='style'
-        self.attributes={
-            "type" : "text/css"
-        }
-        self.content = "\n".join(style_blocks)
-
+        if self.style is not None:
+            style_string = str(self.style)
+        else:
+            style_string = ""
+        return f"<{self.element} {attr_string}>{style_string}{defs_string}{str(self.content)}</{self.element}>"
 
 
 class SVGFontRegistry:
