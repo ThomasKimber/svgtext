@@ -1,7 +1,6 @@
 
 import os
 from pathlib import Path
-current_dir = Path(__file__).parent
 import pytest
 
 from svgtext.core import SVGViewBox

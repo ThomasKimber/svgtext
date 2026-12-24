@@ -23,7 +23,7 @@ class SVGPanelStyle:
     title_bar_fill : str
     panel_canvas_fill : str
     stroke : str
-    stoke_width : str
+    stroke_width : str
     opacity : float
     
     def __init__(   self, 

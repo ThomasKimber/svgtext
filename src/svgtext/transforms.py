@@ -26,7 +26,7 @@ class SVGTransformMatrix(SVGElement):
         self.scale_y=scale_y 
         self.translate_x=translate_x 
         self.translate_y=translate_y 
-        matrix: Matrix = (scale_x, skew_y, skew_x, scale_y,
+        matrix: Matrix = (scale_x, skew_x, skew_y, scale_y,
                                 translate_x, translate_y)
         self._matrix = matrix
         self.element="g"
