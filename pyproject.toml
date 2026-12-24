@@ -22,3 +22,9 @@ artifacts = ["src/svgtext/fonts/*"]
 
 [tool.uv.sources]
 tpipe = { url = "https://github.com/ThomasKimber/tpipe/releases/download/v0.001/tpipe-0.1.0-py3-none-any.whl" }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+]

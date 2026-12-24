@@ -63,11 +63,14 @@ class SVGGielis(SVGElement):
         bezier=catmull_rom_to_bezier(pts, tangents)
         b_points = [p*2 for b in bezier for p in b]
         path = to_svg_path(bezier)
-        bx,by =  np.array(list(zip(*b_points)))
+        bx,by =  np.array(list(zip(*pts)))
         self.bounds = (bx.min(), by.min(), bx.max(), by.max())
 
         self.attributes={**{
             "d":path
         }, **kwarg_filter(kwargs, {"style_class", "stroke", "stroke_width", "fill", "fill_opacity"})}
-        self.content=""
+        if kwargs.get("title") is None:
+            self.content=""
+        else:
+            self.content=f"<title>{kwargs.get("title")}</title>"
         
